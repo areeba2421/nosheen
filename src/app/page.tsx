@@ -1,103 +1,348 @@
-import Image from "next/image";
+"use client";
+import { useRef, useState, useEffect } from "react";
 
-export default function Home() {
+type Track = {
+  id: string;
+  title: string;
+  artist: string;
+  album?: string;
+  cover: string;
+  src: string;
+  duration?: string;
+};
+
+const TRACKS: Track[] = [
+  {
+    id: "1",
+    title: "Midnight Drive",
+    artist: "Nova Sound",
+    album: "Night Moves",
+    cover: "night.jpg",
+    src: "a.jpg",
+    duration: "3:45",
+  },
+  {
+    id: "2",
+    title: "Sunrise Echo",
+    artist: "Nova Sound",
+    album: "Dawn",
+    cover: "b.jpg",
+    src: "b.jpg",
+    duration: "4:02",
+  },
+  {
+    id: "3",
+    title: "City Pulse",
+    artist: "Nova Sound",
+    album: "Urban Tales",
+    cover: "morning.jpg",
+    src: "morning.jpg",
+    duration: "3:30",
+  },
+];
+
+export default function MusicStreaming() {
+  const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
+  const [queue] = useState<Track[]>(TRACKS);
+  const [current, setCurrent] = useState<Track | null>(TRACKS[0]);
+  const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0); // 0-100
+  const [query, setQuery] = useState("");
+  const [volume, setVolume] = useState(0.8);
+
+  useEffect(() => {
+    // ensure audio element volume set
+    if (current && audioRefs.current[current.id]) {
+      audioRefs.current[current.id]!.volume = volume;
+    }
+  }, [volume, current]);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (current) {
+        const aud = audioRefs.current[current.id];
+        if (aud && aud.duration && !isNaN(aud.duration)) {
+          setProgress((aud.currentTime / aud.duration) * 100);
+        }
+      }
+    }, 500);
+    return () => clearInterval(id);
+  }, [current]);
+
+  function playTrack(t: Track) {
+    // pause all
+    Object.values(audioRefs.current).forEach((a) => {
+      if (a) {
+        a.pause();
+        a.currentTime = 0;
+      }
+    });
+
+    setCurrent(t);
+    setTimeout(() => {
+      const aud = audioRefs.current[t.id];
+      if (aud) {
+        aud.volume = volume;
+        aud.play();
+        setPlaying(true);
+      }
+    }, 50);
+  }
+
+  function togglePlayPause() {
+    if (!current) return;
+    const aud = audioRefs.current[current.id];
+    if (!aud) return;
+    if (aud.paused) {
+      aud.play();
+      setPlaying(true);
+    } else {
+      aud.pause();
+      setPlaying(false);
+    }
+  }
+
+  function nextTrack() {
+    if (!current) return;
+    const idx = queue.findIndex((q) => q.id === current.id);
+    const next = queue[(idx + 1) % queue.length];
+    playTrack(next);
+  }
+
+  function prevTrack() {
+    if (!current) return;
+    const idx = queue.findIndex((q) => q.id === current.id);
+    const prev = queue[(idx - 1 + queue.length) % queue.length];
+    playTrack(prev);
+  }
+
+  function onSeek(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!current) return;
+    const aud = audioRefs.current[current.id];
+    if (!aud || !aud.duration) return;
+    const pct = Number(e.target.value);
+    aud.currentTime = (pct / 100) * aud.duration;
+    setProgress(pct);
+  }
+
+  const filtered = queue.filter(
+    (t) =>
+      t.title.toLowerCase().includes(query.toLowerCase()) ||
+      t.artist.toLowerCase().includes(query.toLowerCase()) ||
+      (t.album || "").toLowerCase().includes(query.toLowerCase())
+  );
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
+    <div className="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-gray-100 pb-28">
+      {/* Single Banner */}
+      <header className="relative h-72">
+        <img
+          src="pic.jpg"
+          alt="Channel Banner"
+          className="absolute inset-0 w-full h-full object-cover opacity-60"
         />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+        <div className="absolute inset-0 bg-black/50 flex items-center">
+          <div className="max-w-6xl mx-auto px-6 flex items-center justify-between w-full">
+            <div>
+              <h1 className="text-4xl md:text-5xl font-extrabold">StreamWave</h1>
+              <p className="mt-2 text-slate-300">
+                Curated playlists • Smooth streaming • Discover new sounds
+              </p>
+            </div>
+            <div className="hidden md:flex items-center gap-4">
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search tracks, artists, albums..."
+                className="px-4 py-2 rounded-full bg-black/40 placeholder:text-slate-300 outline-none"
+              />
+              <button className="px-4 py-2 bg-emerald-500 text-black rounded-full font-semibold hover:brightness-110 transition">
+                Search
+              </button>
+            </div>
+          </div>
         </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-6xl mx-auto px-6 py-10">
+        <section className="grid lg:grid-cols-3 gap-8">
+          {/* Sidebar / Playlist */}
+          <aside className="lg:col-span-1 bg-slate-800/40 rounded-2xl p-6">
+            <h2 className="text-xl font-semibold mb-4">Playlists</h2>
+            <div className="space-y-3">
+              <div className="p-3 bg-slate-800 rounded-lg hover:bg-slate-700 transition">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-md overflow-hidden">
+                    <img src={TRACKS[0].cover} alt="pl" className="w-full h-full object-cover" />
+                  </div>
+                  <div>
+                    <div className="font-semibold">Chill Nights</div>
+                    <div className="text-xs text-slate-400">12 tracks</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-800 rounded-lg hover:bg-slate-700 transition">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-md overflow-hidden">
+                    <img src={TRACKS[1].cover} alt="pl2" className="w-full h-full object-cover" />
+                  </div>
+                  <div>
+                    <div className="font-semibold">Morning Drive</div>
+                    <div className="text-xs text-slate-400">8 tracks</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6">
+              <h3 className="text-sm text-slate-400 mb-2">Volume</h3>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={volume}
+                onChange={(e) => setVolume(Number(e.target.value))}
+                className="w-full"
+              />
+            </div>
+          </aside>
+
+          {/* Track list */}
+          <section className="lg:col-span-2 space-y-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl font-semibold">Tracks</h2>
+              <div className="md:hidden flex items-center gap-2">
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search..."
+                  className="px-3 py-2 rounded-full bg-slate-800/40 outline-none text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="bg-slate-800/40 rounded-2xl p-4">
+              <div className="grid md:grid-cols-3 gap-4">
+                {filtered.map((t) => (
+                  <div key={t.id} className="flex items-center gap-4 p-3 bg-slate-900 rounded-lg hover:bg-slate-800 transition">
+                    <div className="w-16 h-16 rounded-md overflow-hidden">
+                      <img src={t.cover} alt={t.title} className="w-full h-full object-cover" />
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="font-semibold">{t.title}</div>
+                          <div className="text-xs text-slate-400">{t.artist} • {t.album}</div>
+                        </div>
+                        <div className="text-sm text-slate-400">{t.duration}</div>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-3">
+                        <button
+                          onClick={() => playTrack(t)}
+                          className="px-3 py-1 bg-emerald-500 text-black rounded-full font-semibold hover:brightness-110"
+                        >
+                          Play
+                        </button>
+                        <button
+                          onClick={() => {
+                            // simple add to queue simulation
+                            alert(`Added "${t.title}" to queue`);
+                          }}
+                          className="px-3 py-1 border border-slate-700 rounded-full text-sm"
+                        >
+                          +Queue
+                        </button>
+                      </div>
+
+                      {/* hidden audio */}
+                      <audio
+                        ref={(el) => (audioRefs.current[t.id] = el)}
+                        src={t.src}
+                        onEnded={() => {
+                          setPlaying(false);
+                          // auto next
+                          const idx = queue.findIndex((q) => q.id === t.id);
+                          const next = queue[(idx + 1) % queue.length];
+                          if (next) playTrack(next);
+                        }}
+                        preload="none"
+                      />
+                    </div>
+                  </div>
+                ))}
+                {filtered.length === 0 && (
+                  <div className="col-span-full text-center text-slate-400 p-6">
+                    No tracks found.
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        </section>
       </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+
+      {/* Fixed Mini Player */}
+      <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 w-[95%] max-w-3xl bg-slate-800/60 backdrop-blur-md rounded-full shadow-lg p-3 flex items-center gap-4 z-50">
+        <div className="w-14 h-14 rounded-md overflow-hidden flex-shrink-0">
+          <img src={current?.cover} alt="now playing" className="w-full h-full object-cover" />
+        </div>
+
+        <div className="flex-1">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="font-semibold">{current?.title}</div>
+              <div className="text-xs text-slate-300">{current?.artist}</div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button onClick={prevTrack} className="p-2 rounded-full hover:bg-slate-700/40">
+                ⏮
+              </button>
+              <button
+                onClick={togglePlayPause}
+                className="px-4 py-2 bg-emerald-500 text-black rounded-full font-semibold"
+              >
+                {playing ? "Pause" : "Play"}
+              </button>
+              <button onClick={nextTrack} className="p-2 rounded-full hover:bg-slate-700/40">
+                ⏭
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-center gap-3">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(progress)}
+              onChange={onSeek}
+              className="w-full"
+            />
+            <div className="text-xs text-slate-300 w-12 text-right">
+              {current && audioRefs.current[current.id] && audioRefs.current[current.id]!.duration
+                ? formatTime(audioRefs.current[current.id]!.currentTime) +
+                  " / " +
+                  formatTime(audioRefs.current[current.id]!.duration)
+                : current?.duration ?? "0:00"}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
+}
+
+// small helper
+function formatTime(sec?: number) {
+  if (!sec || isNaN(sec)) return "0:00";
+  const s = Math.floor(sec % 60)
+    .toString()
+    .padStart(2, "0");
+  const m = Math.floor(sec / 60).toString();
+  return `${m}:${s}`;
 }
